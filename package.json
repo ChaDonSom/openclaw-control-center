@@ -1,11 +1,13 @@
 {
   "name": "openclaw-control-center",
-  "version": "1.0.0",
-  "description": "Comprehensive dashboard for monitoring OpenClaw tasks, memory, and scheduled activities",
-  "main": "server.js",
+  "version": "2.0.0",
+  "description": "Advanced dashboard for monitoring OpenClaw tasks, memory, and scheduled activities with vector search",
+  "main": "server.cjs",
+  "type": "module",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "git-push": "git add . && git commit -m \"$(git log --oneline -1 | sed 's/^[0-9a-f]* //' )\" && git push"
   },
   "dependencies": {
     "express": "^4.18.2",
@@ -14,7 +16,7 @@
   "devDependencies": {
     "nodemon": "^3.0.1"
   },
-  "keywords": ["openclaw", "dashboard", "monitoring", "tasks"],
+  "keywords": ["openclaw", "dashboard", "monitoring", "tasks", "vector-search"],
   "author": "Chase Somero",
   "license": "MIT"
 }

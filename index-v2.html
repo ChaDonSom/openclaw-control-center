@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenClaw Control Center v2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .task-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .task-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        .search-result {
+            transition: all 0.2s ease;
+        }
+        .search-result:hover {
+            background-color: rgba(59, 130, 246, 0.05);
+        }
+        .calendar-day {
+            transition: all 0.2s ease;
+        }
+        .calendar-day:hover {
+            background-color: rgba(59, 130, 246, 0.1);
+            cursor: pointer;
+        }
+        .tab-button {
+            transition: all 0.2s ease;
+        }
+        .tab-button:hover {
+            transform: translateY(-1px);
+        }
+        .tab-button.active {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            color: white;
+        }
+        .modal {
+            backdrop-filter: blur(4px);
+        }
+        .modal-content {
+            animation: slideIn 0.3s ease;
+        }
+        @keyframes slideIn {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .action-item {
+            transition: all 0.2s ease;
+        }
+        .action-item:hover {
+            background-color: rgba(59, 130, 246, 0.05);
+        }
+        .memory-item {
+            transition: all 0.2s ease;
+        }
+        .memory-item:hover {
+            background-color: rgba(34, 197, 94, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="app" class="min-h-screen">
+        <!-- Header -->
+        <header class="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg">
+            <div class="container mx-auto px-4 py-6">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <i data-lucide="activity" class="w-8 h-8"></i>
+                        <h1 class="text-2xl font-bold">OpenClaw Control Center v2</h1>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <button onclick="showTaskModal()" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg text-sm flex items-center">
+                            <i data-lucide="plus" class="w-4 h-4 mr-2"></i>Schedule Task
+                        </button>
+                        <div class="flex items-center space-x-2 text-sm">
+                            <span class="bg-white/20 px-3 py-1 rounded-full">Connected</span>
+                            <span id="lastUpdate" class="bg-white/10 px-3 py-1 rounded-full">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="container mx-auto px-4 py-8">
+            <!-- Tab Navigation -->
+            <div class="flex space-x-1 mb-8 bg-gray-200 p-1 rounded-lg w-fit">
+                <button onclick="showTab('tasks')" class="tab-button active px-6 py-2 rounded-md font-medium transition-all" data-tab="tasks">
+                    <i data-lucide="check-square" class="w-4 h-4 inline mr-2"></i>All Tasks
+                </button>
+                <button onclick="showTab('memory')" class="tab-button px-6 py-2 rounded-md font-medium transition-all" data-tab="memory">
+                    <i data-lucide="search" class="w-4 h-4 inline mr-2"></i>Memory Search
+                </button>
+                <button onclick="showTab('calendar')" class="tab-button px-6 py-2 rounded-md font-medium transition-all" data-tab="calendar">
+                    <i data-lucide="calendar" class="w-4 h-4 inline mr-2"></i>Scheduled Tasks
+                </button>
+            </div>
+
+            <!-- Tasks Tab -->
+            <div id="tasks-tab" class="tab-content">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Cron Jobs -->
+                    <div class="bg-white rounded-lg shadow-md p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Cron Jobs</h3>
+                            <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs font-medium">Active</span>
+                        </div>
+                        <div id="cron-tasks" class="space-y-3">
+                            <div class="flex items-center space-x-2">
+                                <div class="animate-spin w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full"></div>
+                                <span class="text-gray-600">Loading cron tasks...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Active Sessions -->
+                    <div class="bg-white rounded-lg shadow-md p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Active Sessions</h3>
+                            <span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs font-medium">Live</span>
+                        </div>
+                        <div id="heartbeat-tasks" class="space-y-3">
+                            <div class="flex items-center space-x-2">
+                                <div class="animate-spin w-4 h-4 border-2 border-green-500 border-t-transparent rounded-full"></div>
+                                <span class="text-gray-600">Loading sessions...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Recent Actions -->
+                    <div class="bg-white rounded-lg shadow-md p-6 lg:col-span-2">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Recent Actions</h3>
+                            <span class="bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs font-medium">History</span>
+                        </div>
+                        <div id="recent-actions" class="space-y-3">
+                            <div class="flex items-center space-x-2">
+                                <div class="animate-spin w-4 h-4 border-2 border-purple-500 border-t-transparent rounded-full"></div>
+                                <span class="text-gray-600">Loading recent actions...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Task Statistics -->
+                <div class="bg-white rounded-lg shadow-md p-6 mt-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">Task Statistics</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="bg-gray-50 p-4 rounded-lg text-center">
+                            <div id="totalTasks" class="text-2xl font-bold text-gray-800">-</div>
+                            <div class="text-sm text-gray-600">Total Tasks</div>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded-lg text-center">
+                            <div id="activeTasks" class="text-2xl font-bold text-green-600">-</div>
+                            <div class="text-sm text-gray-600">Active Tasks</div>
+                        </div>
+                        <div class="bg-blue-50 p-4 rounded-lg text-center">
+                            <div id="completedToday" class="text-2xl font-bold text-blue-600">-</div>
+                            <div class="text-sm text-gray-600">Completed Today</div>
+                        </div>
+                        <div class="bg-purple-50 p-4 rounded-lg text-center">
+                            <div id="successRate" class="text-2xl font-bold text-purple-600">-</div>
+                            <div class="text-sm text-gray-600">Success Rate</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Memory Search Tab -->
+            <div id="memory-tab" class="tab-content hidden">
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <div class="mb-6">
+                        <div class="flex space-x-4">
+                            <div class="flex-1 relative">
+                                <input 
+                                    type="text" 
+                                    id="memorySearchInput" 
+                                    placeholder="Vector search your memories..." 
+                                    class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    onkeypress="if(event.key === 'Enter') searchMemory()"
+                                >
+                                <i data-lucide="search" class="w-5 h-5 absolute left-3 top-3.5 text-gray-400"></i>
+                            </div>
+                            <button onclick="searchMemory()" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded-lg font-medium">
+                                Vector Search
+                            </button>
+                            <button onclick="showMemoryIndex()" class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium">
+                                Browse Index
+                            </button>
+                        </div>
+                        <div class="mt-3 flex space-x-2">
+                            <button onclick="quickSearch('tasks')" class="bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded-full text-sm">Tasks</button>
+                            <button onclick="quickSearch('projects')" class="bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded-full text-sm">Projects</button>
+                            <button onclick="quickSearch('decisions')" class="bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded-full text-sm">Decisions</button>
+                            <button onclick="quickSearch('meetings')" class="bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded-full text-sm">Meetings</button>
+                        </div>
+                    </div>
+
+                    <div id="memoryResults" class="space-y-4">
+                        <div class="text-center py-8 text-gray-500">
+                            <i data-lucide="search" class="w-12 h-12 mx-auto mb-3 text-gray-300"></i>
+                            <p>Enter a search term to explore your memories with vector search</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calendar Tab -->
+            <div id="calendar-tab" class="tab-content hidden">
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h3 class="text-xl font-semibold text-gray-800">Scheduled Tasks Calendar</h3>
+                        <div class="flex space-x-2">
+                            <button onclick="previousMonth()" class="p-2 hover:bg-gray-100 rounded-lg">
+                                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                            </button>
+                            <span id="currentMonth" class="px-4 py-2 font-medium text-gray-700">February 2026</span>
+                            <button onclick="nextMonth()" class="p-2 hover:bg-gray-100 rounded-lg">
+                                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-7 gap-1 mb-2">
+                        <div class="text-center font-semibold text-gray-600 py-2">Sun</div>
+                        <div class="text-center font-semibold text-gray-600 py-2">Mon</div>
+                        <div class="text-center font-semibold text-gray-600 py-2">Tue</div>
+                        <div class="text-center font-semibold text-gray-600 py-2">Wed</div>
+                        <div class="text-center font-semibold text-gray-600 py-2">Thu</div>
+                        <div class="text-center font-semibold text-gray-600 py-2">Fri</div>
+                        <div class="text-center font-semibold text-gray-600 py-2">Sat</div>
+                    </div>
+
+                    <div id="calendarGrid" class="grid grid-cols-7 gap-1">
+                        <!-- Calendar days will be generated here -->
+                    </div>
+
+                    <div class="mt-6">
+                        <h4 class="font-semibold text-gray-800 mb-3">Upcoming Tasks</h4>
+                        <div id="upcomingTasks" class="space-y-2">
+                            <div class="flex items-center space-x-2">
+                                <div class="animate-spin w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full"></div>
+                                <span class="text-gray-600">Loading upcoming tasks...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="bg-gray-800 text-white py-6 mt-12">
+            <div class="container mx-auto px-4 text-center">
+                <p class="text-sm">OpenClaw Control Center v2 - Advanced task management and monitoring</p>
+                <p class="text-xs text-gray-400 mt-2">Data refreshes automatically every 30 seconds</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Task Detail Modal -->
+    <div id="taskModal" class="modal fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+        <div class="modal-content bg-white rounded-lg shadow-xl p-6 m-8 max-w-2xl max-h-screen overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="modalTitle" class="text-xl font-semibold text-gray-800">Task Details</h3>
+                <button onclick="closeModal()" class="text-gray-500 hover:text-gray-700">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div id="modalContent">
+                <!-- Dynamic content -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Memory Index Modal -->
+    <div id="memoryIndexModal" class="modal fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+        <div class="modal-content bg-white rounded-lg shadow-xl p-6 m-8 max-w-4xl max-h-screen overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-semibold text-gray-800">Memory Index</h3>
+                <button onclick="closeMemoryIndexModal()" class="text-gray-500 hover:text-gray-700">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div id="memoryIndexContent">
+                <div class="text-center py-8 text-gray-500">
+                    <i data-lucide="file-search" class="w-12 h-12 mx-auto mb-3 text-gray-300"></i>
+                    <p>Loading memory index...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // Global state
+        let currentTab = 'tasks';
+        let currentDate = new Date();
+        let allTasks = [];
+        let memoryEngine = null;
+
+        // Tab switching
+        function showTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.add('hidden');
+            });
+            
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            document.getElementById(`${tabName}-tab`).classList.remove('hidden');
+            document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+            
+            currentTab = tabName;
+            
+            if (tabName === 'calendar') {
+                loadCalendar();
+            }
+        }
+
+        // Modal functions
+        function showTaskModal(task) {
+            document.getElementById('taskModal').classList.remove('hidden');
+            document.getElementById('modalTitle').textContent = task.name || 'Task Details';
+            
+            const content = `
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Name</label>
+                            <input type="text" value="${task.name || ''}" class="w-full p-2 border rounded-lg" readonly>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                            <span class="px-3 py-1 rounded-full text-sm ${task.enabled ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}">
+                                ${task.enabled ? 'Active' : 'Inactive'}
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Schedule</label>
+                        <input type="text" value="${task.schedule?.expr || task.schedule?.kind || ''}" class="w-full p-2 border rounded-lg" readonly>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Last Run</label>
+                        <input type="text" value="${task.state?.lastRunAt ? new Date(task.state.lastRunAt).toLocaleString() : 'Never'}" class="w-full p-2 border rounded-lg" readonly>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                        <span class="px-3 py-1 rounded-full text-sm ${task.state?.lastStatus === 'ok' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+                            ${task.state?.lastStatus || 'Unknown'}
+                        </span>
+                    </div>
+                    
+                    <div class="pt-4 border-t">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Actions</label>
+                        <div class="flex space-x-2">
+                            <button onclick="askAboutTask('${task.id}', '${task.name}')" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm">
+                                <i data-lucide="message-circle" class="w-4 h-4 mr-2"></i>Ask About This Task
+                            </button>
+                            ${task.enabled ? `
+                                <button onclick="toggleTask('${task.id}', false)" class="bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-lg text-sm">
+                                    <i data-lucide="pause" class="w-4 h-4 mr-2"></i>Disable Task
+                                </button>
+                            ` : `
+                                <button onclick="toggleTask('${task.id}', true)" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg text-sm">
+                                    <i data-lucide="play" class="w-4 h-4 mr-2"></i>Enable Task
+                                </button>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('modalContent').innerHTML = content;
+        }
+
+        function closeModal() {
+            document.getElementById('taskModal').classList.add('hidden');
+        }
+
+        // Memory search with vector engine
+        async function searchMemory() {
+            const query = document.getElementById('memorySearchInput').value.trim();
+            if (!query || !memoryEngine) return;
+
+            document.getElementById('memoryResults').innerHTML = `
+                <div class="mb-4">
+                    <p class="text-sm text-gray-600">Vector searching for: <strong>"${query}"</strong></p>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="animate-spin w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full"></div>
+                    <span class="text-gray-600">Searching with vector similarity...</span>
+                </div>
+            `;
+
+            try {
+                const results = await memoryEngine.search(query, 10);
+                
+                if (results.length === 0) {
+                    document.getElementById('memoryResults').innerHTML = `
+                        <div class="text-center py-8 text-gray-500">
+                            <i data-lucide="search-x" class="w-12 h-12 mx-auto mb-3 text-gray-300"></i>
+                            <p>No memories found matching "${query}"</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const resultsHTML = `
+                    <div class="mb-4">
+                        <p class="text-sm text-gray-600">Found ${results.length} results for: <strong>"${query}"</strong></p>
+                    </div>
+                    <div class="space-y-3">
+                        ${results.map(result => `
+                            <div class="search-result border-l-4 border-blue-500 p-4 bg-gray-50 rounded">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="font-medium text-gray-800">${result.file}</h4>
+                                    <div class="flex items-center space-x-2">
+                                        <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
+                                            ${(result.score * 100).toFixed(1)}% match
+                                        </span>
+                                        <span class="text-xs text-gray-500">
+                                            ${new Date(result.timestamp).toLocaleDateString()}
+                                        </span>
+                                    </div>
+                                </div>
+                                <p class="text-gray-600 mb-2">${result.context}</p>
+                                <div class="text-xs text-gray-500">
+                                    <button onclick="viewMemoryFile('${result.file}')" class="text-blue-600 hover:text-blue-800 underline">
+                                        View Full File
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                
+                document.getElementById('memoryResults').innerHTML = resultsHTML;
+            } catch (error) {
+                document.getElementById('memoryResults').innerHTML = `
+                    <div class="text-center py-8 text-red-500">
+                        <i data-lucide="alert-triangle" class="w-12 h-12 mx-auto mb-3"></i>
+                        <p>Error searching memory: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Memory index browsing
+        async function showMemoryIndex() {
+            document.getElementById('memoryIndexModal').classList.remove('hidden');
+            
+            if (!memoryEngine) {
+                document.getElementById('memoryIndexContent').innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i data-lucide="file-search" class="w-12 h-12 mx-auto mb-3 text-gray-300"></i>
+                        <p>Memory engine not available</p>
+                    </div>
+                `;
+                return;
+            }
+
+            document.getElementById('memoryIndexContent').innerHTML = `
+                <div class="flex items-center space-x-2 mb-4">
+                    <div class="animate-spin w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full"></div>
+                    <span class="text-gray-600">Loading memory index...</span>
+                </div>
+            `;
+
+            try {
+                const index = await memoryEngine.getMemoryIndex();
+                
+                if (index.length === 0) {
+                    document.getElementById('memoryIndexContent').innerHTML = `
+                        <div class="text-center py-8 text-gray-500">
+                            <i data-lucide="file-x" class="w-12 h-12 mx-auto mb-3 text-gray-300"></i>
+                            <p>No memory files found</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const indexHTML = index.map(item => `
+                    <div class="memory-item border-l-4 border-green-500 p-4 bg-gray-50 rounded hover:bg-green-50">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="font-medium text-gray-800">${item.file}</h4>
+                            <div class="flex items-center space-x-2 text-xs text-gray-500">
+                                <span>${(item.size / 1024).toFixed(1)}KB</span>
+                                <span>${new Date(item.lastModified).toLocaleDateString()}</span>
+                                <span>${item.chunks} chunks</span>
+                            </div>
+                        </div>
+                        <div class="text-gray-600 mb-2">${item.preview}...</div>
+                        ${item.tags.length > 0 ? `
+                            <div class="flex flex-wrap gap-1">
+                                ${item.tags.map(tag => `
+                                    <span class="bg-gray-100 text-gray-700 px-2 py-1 rounded-full text-xs">
+                                        #${tag}
+                                    </span>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                        <div class="text-xs text-gray-500">
+                            <button onclick="viewMemoryFile('${item.file}')" class="text-blue-600 hover:text-blue-800 underline">
+                                View Full File
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                document.getElementById('memoryIndexContent').innerHTML = `
+                    <div class="mb-4">
+                        <p class="text-sm text-gray-600">Memory Index (${index.length} files)</p>
+                    </div>
+                    <div class="space-y-3">${indexHTML}</div>
+                `;
+            } catch (error) {
+                document.getElementById('memoryIndexContent').innerHTML = `
+                    <div class="text-center py-8 text-red-500">
+                        <i data-lucide="alert-triangle" class="w-12 h-12 mx-auto mb-3"></i>
+                        <p>Error loading memory index: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        function closeMemoryIndexModal() {
+            document.getElementById('memoryIndexModal').classList.add('hidden');
+        }
+
+        function viewMemoryFile(file) {
+            closeMemoryIndexModal();
+            // Implement file viewer in a future update
+            alert(`File viewer for ${file} coming soon!`);
+        }
+
+        // Quick search
+        function quickSearch(category) {
+            document.getElementById('memorySearchInput').value = category;
+            searchMemory();
+        }
+
+        // Task interaction functions
+        function askAboutTask(taskId, taskName) {
+            closeModal();
+            // Send message to OpenClaw about this task
+            const message = `Tell me about the cron task: ${taskName} (${taskId})`;
+            sendToOpenClaw(message);
+        }
+
+        function toggleTask(taskId, enabled) {
+            const action = enabled ? 'enable' : 'disable';
+            const message = `Please ${action} the cron task: ${taskId}`;
+            sendToOpenClaw(message);
+        }
+
+        // Send message to OpenClaw
+        function sendToOpenClaw(message) {
+            // In a real implementation, this would use the OpenClaw API
+            // For now, show the message that would be sent
+            alert(`Message to OpenClaw: ${message}`);
+        }
+
+        // Load all tasks
+        async function loadTasks() {
+            try {
+                const cronResponse = await fetch('/api/cron-jobs');
+                const cronJobs = await cronResponse.json();
+                displayCronJobs(cronJobs);
+
+                const sessionResponse = await fetch('/api/sessions');
+                const sessions = await sessionResponse.json();
+                displaySessions(sessions);
+
+                const recentResponse = await fetch('/api/recent-actions');
+                const recentActions = await recentResponse.json();
+                displayRecentActions(recentActions);
+
+                updateStatistics(cronJobs, sessions, recentActions);
+            } catch (error) {
+                console.error('Error loading tasks:', error);
+                loadDemoData();
+            }
+        }
+
+        // Display functions (improved)
+        function displayCronJobs(jobs) {
+            const container = document.getElementById('cron-tasks');
+            if (!jobs || jobs.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-sm">No cron jobs configured</p>';
+                return;
+            }
+
+            container.innerHTML = jobs.map(job => `
+                <div class="task-card border-l-4 ${job.enabled ? 'border-blue-500' : 'border-gray-300'} p-3 bg-gray-50 rounded" onclick="showTaskModal(job)">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h4 class="font-medium text-gray-800">${job.name}</h4>
+                            <p class="text-sm text-gray-600">${job.schedule?.expr || job.schedule?.kind}</p>
+                        </div>
+                        <div class="flex flex-col items-end">
+                            <span class="text-xs ${job.enabled ? 'text-green-600' : 'text-gray-500'}">
+                                ${job.enabled ? 'Active' : 'Inactive'}
+                            </span>
+                            ${job.state?.lastStatus ? `
+                                <span class="text-xs ${job.state.lastStatus === 'ok' ? 'text-green-500' : 'text-red-500'}">
+                                    ${job.state.lastStatus}
+                                </span>
+                            ` : ''}
+                        </div>
+                    </div>
+                    <div class="mt-2 text-xs text-gray-500">
+                        Last run: ${job.state?.lastRunAt ? new Date(job.state.lastRunAt).toLocaleString() : 'Never'}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function displaySessions(sessions) {
+            const container = document.getElementById('heartbeat-tasks');
+            if (!sessions || sessions.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-sm">No active sessions</p>';
+                return;
+            }
+
+            container.innerHTML = sessions.map(session => `
+                <div class="task-card border-l-4 border-green-500 p-3 bg-gray-50 rounded" onclick="showTaskModal(session)">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h4 class="font-medium text-gray-800">${session.displayName || session.key}</h4>
+                            <p class="text-sm text-gray-600">${session.model}</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-xs text-green-600">Active</span>
+                            <div class="text-xs text-gray-500">
+                                ${new Date(session.updatedAt).toLocaleTimeString()}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-2 text-xs text-gray-500">
+                        Tokens: ${session.totalTokens || 0}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function displayRecentActions(actions) {
+            const container = document.getElementById('recent-actions');
+            if (!actions || actions.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-sm">No recent actions</p>';
+                return;
+            }
+
+            container.innerHTML = actions.slice(0, 5).map(action => `
+                <div class="action-item border-l-4 border-purple-500 p-3 bg-gray-50 rounded" onclick="showTaskModal(action)">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h4 class="font-medium text-gray-800">${action.type || 'System Action'}</h4>
+                            <p class="text-sm text-gray-600">${action.description || action.tool || 'OpenClaw operation'}</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-xs ${action.status === 'success' ? 'text-green-600' : 'text-red-500'}">
+                                ${action.status || 'completed'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="mt-2 text-xs text-gray-500">
+                        ${new Date(action.timestamp || Date.now()).toLocaleString()}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Update statistics
+        function updateStatistics(cronJobs, sessions, actions) {
+            const totalTasks = (cronJobs?.length || 0) + (sessions?.length || 0);
+            const activeTasks = cronJobs?.filter(j => j.enabled).length || 0;
+            const completedToday = actions?.filter(a => {
+                const actionDate = new Date(a.timestamp || Date.now());
+                const today = new Date();
+                return actionDate.toDateString() === today.toDateString() && (a.status === 'success' || a.status === 'completed');
+            }).length || 0;
+            const successRate = actions?.length > 0 ? 
+                Math.round((actions.filter(a => (a.status === 'success' || a.status === 'completed')).length / actions.length) * 100) : 0;
+
+            document.getElementById('totalTasks').textContent = totalTasks;
+            document.getElementById('activeTasks').textContent = activeTasks;
+            document.getElementById('completedToday').textContent = completedToday;
+            document.getElementById('successRate').textContent = successRate + '%';
+        }
+
+        // Calendar functions (same as before)
+        function loadCalendar() {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            
+            document.getElementById('currentMonth').textContent = 
+                new Date(year, month).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            
+            let calendarHTML = '';
+            
+            for (let i = 0; i < firstDay; i++) {
+                calendarHTML += '<div class="p-2"></div>';
+            }
+            
+            for (let day = 1; day <= daysInMonth; day++) {
+                const isToday = new Date().toDateString() === new Date(year, month, day).toDateString();
+                const hasTask = Math.random() > 0.7;
+                
+                calendarHTML += `
+                    <div class="calendar-day p-2 border rounded ${isToday ? 'bg-blue-100 border-blue-500' : 'border-gray-200'} ${hasTask ? 'bg-yellow-50' : ''}">
+                        <div class="text-sm font-medium ${isToday ? 'text-blue-800' : 'text-gray-700'}">${day}</div>
+                        ${hasTask ? '<div class="w-2 h-2 bg-yellow-400 rounded-full mx-auto mt-1"></div>' : ''}
+                    </div>
+                `;
+            }
+            
+            document.getElementById('calendarGrid').innerHTML = calendarHTML;
+            loadUpcomingTasks();
+        }
+
+        function loadUpcomingTasks() {
+            const upcomingTasks = [
+                { title: 'Daily Backup', date: new Date(Date.now() + 86400000), type: 'cron' },
+                { title: 'Weekly Review', date: new Date(Date.now() + 172800000), type: 'scheduled' },
+                { title: 'Monthly Report', date: new Date(Date.now() + 259200000), type: 'report' }
+            ];
+            
+            document.getElementById('upcomingTasks').innerHTML = upcomingTasks.map(task => `
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded border-l-4 border-blue-500">
+                    <div>
+                        <h4 class="font-medium text-gray-800">${task.title}</h4>
+                        <p class="text-sm text-gray-600">${task.date.toLocaleDateString()}</p>
+                    </div>
+                    <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
+                        ${task.type}
+                    </span>
+                </div>
+            `).join('');
+        }
+
+        function previousMonth() {
+            currentDate.setMonth(currentDate.getMonth() - 1);
+            loadCalendar();
+        }
+
+        function nextMonth() {
+            currentDate.setMonth(currentDate.getMonth() + 1);
+            loadCalendar();
+        }
+
+        // Show task scheduling modal
+        function showTaskModal() {
+            document.getElementById('taskModal').classList.remove('hidden');
+            document.getElementById('modalTitle').textContent = 'Schedule New Task';
+            document.getElementById('modalContent').innerHTML = `
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Task Type</label>
+                        <select class="w-full p-2 border rounded-lg">
+                            <option>Cron Job</option>
+                            <option>One-time Task</option>
+                            <option>Recurring Task</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Name</label>
+                        <input type="text" placeholder="Enter task name..." class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Schedule</label>
+                        <input type="text" placeholder="e.g., */5 * * * * or 0 9 * * 1" class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                        <textarea placeholder="What should this task do?" rows="4" class="w-full p-2 border rounded-lg"></textarea>
+                    </div>
+                    <div class="pt-4 border-t">
+                        <button onclick="scheduleTask()" class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg">
+                            <i data-lucide="plus" class="w-4 h-4 mr-2"></i>Schedule Task
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function scheduleTask() {
+            closeModal();
+            const message = 'Please help me schedule a new cron task';
+            sendToOpenClaw(message);
+        }
+
+        // Update last refresh time
+        function updateLastRefresh() {
+            document.getElementById('lastUpdate').textContent = `Updated: ${new Date().toLocaleTimeString()}`;
+        }
+
+        // Load demo data (same as before)
+        function loadDemoData() {
+            const demoCronJobs = [
+                {
+                    id: "05518ba0-7204-47f2-a8bc-bbaaee6ef96e",
+                    name: 'TODO Checker',
+                    schedule: { expr: '*/5 * * * *', kind: 'cron' },
+                    enabled: true,
+                    state: { lastStatus: 'ok', lastRunAt: Date.now() - 300000 }
+                },
+                {
+                    id: "9e75a124-5e92-4158-bab5-361e5b774202",
+                    name: 'Speed Test Tracker',
+                    schedule: { kind: 'every', everyMs: 21600000 },
+                    enabled: true,
+                    state: { lastStatus: 'ok', lastRunAt: Date.now() - 3600000 }
+                }
+            ];
+            displayCronJobs(demoCronJobs);
+
+            const demoSessions = [
+                {
+                    key: 'agent:main:main',
+                    displayName: 'chadonsom user id:743182835803750431',
+                    model: 'big-pickle',
+                    updatedAt: Date.now() - 60000,
+                    totalTokens: 54049
+                }
+            ];
+            displaySessions(demoSessions);
+
+            const demoActions = [
+                { type: 'File Read', description: 'Read HEARTBEAT.md', status: 'success', timestamp: Date.now() - 300000 },
+                { type: 'Web Search', description: 'Research Raptor Mini', status: 'success', timestamp: Date.now() - 600000 },
+                { type: 'File Write', description: 'Updated HEARTBEAT.md', status: 'success', timestamp: Date.now() - 900000 }
+            ];
+            displayRecentActions(demoActions);
+
+            updateStatistics(demoCronJobs, demoSessions, demoActions);
+        }
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', async function() {
+            // Re-create icons after dynamic content
+            setTimeout(() => lucide.createIcons(), 100);
+            
+            // Initialize memory engine
+            try {
+                memoryEngine = new (await import('./memory-engine.js')).default();
+                await memoryEngine.init();
+            } catch (error) {
+                console.error('Failed to load memory engine:', error);
+            }
+            
+            // Initial data load
+            loadTasks();
+            updateLastRefresh();
+            
+            // Auto-refresh every 30 seconds
+            setInterval(() => {
+                if (currentTab === 'tasks') {
+                    loadTasks();
+                }
+                updateLastRefresh();
+            }, 30000);
+        });
+    </script>
+</body>
+</html>

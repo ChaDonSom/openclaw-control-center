@@ -4,8 +4,17 @@ const { exec } = require('child_process');
 const path = require('path');
 const fs = require('fs').promises;
 
+// Import memory engine
+let MemoryEngine;
+try {
+    MemoryEngine = require('./memory-engine.js');
+} catch (error) {
+    console.log('Memory engine not available');
+}
+
 const app = express();
 const PORT = 8889;
+let memoryEngine = null;
 
 app.use(cors());
 app.use(express.json());
@@ -74,10 +83,11 @@ app.get('/api/recent-actions', async (req, res) => {
                 try {
                     const logEntry = JSON.parse(line);
                     return {
-                        type: logEntry.type || 'Action',
-                        description: logEntry.message || logEntry.tool || 'System action',
+                        type: logEntry.type || logEntry.tool || 'System Action',
+                        description: logEntry.message || logEntry.arguments?.tool || 'OpenClaw operation',
                         status: logEntry.status || 'success',
-                        timestamp: logEntry.timestamp || Date.now()
+                        timestamp: logEntry.timestamp || Date.now(),
+                        details: logEntry
                     };
                 } catch {
                     return null;
@@ -86,11 +96,13 @@ app.get('/api/recent-actions', async (req, res) => {
             
             res.json(actions);
         } catch (fileError) {
-            // Return demo data if audit log doesn't exist
+            // Return enhanced demo data if audit log doesn't exist
             res.json([
-                { type: 'System', description: 'Heartbeat check', status: 'success', timestamp: Date.now() - 60000 },
-                { type: 'Cron', description: 'TODO Checker executed', status: 'success', timestamp: Date.now() - 300000 },
-                { type: 'Tool', description: 'File operation completed', status: 'success', timestamp: Date.now() - 900000 }
+                { type: 'File Read', description: 'Read HEARTBEAT.md configuration file', status: 'success', timestamp: Date.now() - 300000 },
+                { type: 'Web Search', description: 'Researched GitHub Raptor Mini model', status: 'success', timestamp: Date.now() - 600000 },
+                { type: 'File Write', description: 'Updated HEARTBEAT.md with restored content', status: 'success', timestamp: Date.now() - 900000 },
+                { type: 'Git Operation', description: 'Committed HEARTBEAT.md restoration', status: 'success', timestamp: Date.now() - 1200000 },
+                { type: 'Server Start', description: 'Started OpenClaw Control Center on port 8889', status: 'success', timestamp: Date.now() - 1500000 }
             ]);
         }
     } catch (error) {
@@ -99,43 +111,25 @@ app.get('/api/recent-actions', async (req, res) => {
     }
 });
 
-// Search memory
+// Vector memory search
 app.post('/api/memory-search', async (req, res) => {
     const { query } = req.body;
     try {
-        // This would integrate with OpenClaw's memory system
-        // For now, search through local memory files
-        const memoryPath = '/Users/chasesomero/clawd/memory';
-        
-        try {
-            const files = await fs.readdir(memoryPath);
-            const results = [];
-            
-            for (const file of files) {
-                if (file.endsWith('.md')) {
-                    const content = await fs.readFile(path.join(memoryPath, file), 'utf8');
-                    if (content.toLowerCase().includes(query.toLowerCase())) {
-                        const lines = content.split('\n');
-                        const matchingLines = lines.filter(line => 
-                            line.toLowerCase().includes(query.toLowerCase())
-                        );
-                        
-                        results.push({
-                            file,
-                            matches: matchingLines.slice(0, 3), // Limit matches
-                            lastModified: (await fs.stat(path.join(memoryPath, file))).mtime
-                        });
-                    }
-                }
-            }
-            
-            res.json(results);
-        } catch (dirError) {
-            // Return empty if memory directory doesn't exist
-            res.json([]);
-        }
+        const results = await memoryEngine.search(query, 10);
+        res.json(results);
     } catch (error) {
         console.error('Error searching memory:', error);
+        res.json([]);
+    }
+});
+
+// Get memory index
+app.get('/api/memory-index', async (req, res) => {
+    try {
+        const index = await memoryEngine.getMemoryIndex();
+        res.json(index);
+    } catch (error) {
+        console.error('Error getting memory index:', error);
         res.json([]);
     }
 });
@@ -175,8 +169,14 @@ app.get('/api/status', async (req, res) => {
 
 // Serve main page
 app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
+    res.sendFile(path.join(__dirname, 'index-v2.html'));
 });
+
+// Initialize memory engine
+if (MemoryEngine) {
+    memoryEngine = new MemoryEngine();
+    memoryEngine.init().catch(console.error);
+}
 
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`🦞 OpenClaw Control Center running on http://localhost:${PORT}`);
