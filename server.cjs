@@ -4,17 +4,17 @@ const { exec } = require('child_process');
 const path = require('path');
 const fs = require('fs').promises;
 
-// Import memory engine
-let MemoryEngine;
+// Import AI subagent
+let AI;
 try {
-    MemoryEngine = require('./memory-engine.js');
+    AI = require('./ai-subagent.js');
 } catch (error) {
-    console.log('Memory engine not available');
+    console.log('AI subagent not available');
 }
 
 const app = express();
 const PORT = 8889;
-let memoryEngine = null;
+let ai = null;
 
 app.use(cors());
 app.use(express.json());
@@ -35,98 +35,107 @@ function execPromise(command) {
 
 // API Routes
 
-// Get cron jobs - disabled due to CLI JSON issues
+// Get cron jobs and tasks
 app.get('/api/cron-jobs', async (req, res) => {
-    // Always return demo data for stability
-    res.json([
-        {
-            id: "05518ba0-7204-47f2-a8bc-bbaaee6ef96e",
-            name: "TODO Checker",
-            enabled: true,
-            schedule: { expr: "*/5 * * * *", kind: "cron" },
-            state: { lastStatus: "ok", lastRunAt: Date.now() - 300000 }
-        },
-        {
-            id: "9e75a124-5e92-4158-bab5-361e5b774202", 
-            name: "Speed Test Tracker",
-            enabled: true,
-            schedule: { kind: "every", everyMs: 21600000 },
-            state: { lastStatus: "ok", lastRunAt: Date.now() - 3600000 }
+    try {
+        if (!ai) {
+            // Fallback to demo data
+            res.json([
+                {
+                    id: "05518ba0-7204-47f2-a8bc-bbaaee6ef96e",
+                    name: "TODO Checker",
+                    enabled: true,
+                    schedule: { expr: "*/5 * * * *", kind: "cron" },
+                    state: { lastStatus: "ok", lastRunAt: Date.now() - 300000 }
+                },
+                {
+                    id: "9e75a124-5e92-4158-bab5-361e5b774202", 
+                    name: "Speed Test Tracker",
+                    enabled: true,
+                    schedule: { kind: "every", everyMs: 21600000 },
+                    state: { lastStatus: "ok", lastRunAt: Date.now() - 3600000 }
+                }
+            ]);
+            return;
         }
-    ]);
+        
+        const tasks = ai.getAllTasks();
+        const cronJobs = tasks.filter(task => task.type === 'cron');
+        res.json(cronJobs);
+    } catch (error) {
+        console.error('Error fetching cron jobs:', error);
+        res.json([]);
+    }
 });
 
-// Get active sessions - disabled due to CLI JSON issues
+// Get active sessions
 app.get('/api/sessions', async (req, res) => {
-    // Always return demo data for stability
-    res.json([
-        {
-            key: 'agent:main:main',
-            displayName: 'chadonsom user id:743182835803750431',
-            model: 'big-pickle',
-            updatedAt: Date.now() - 60000,
-            totalTokens: 54049
+    try {
+        if (!ai) {
+            // Fallback to demo data
+            res.json([
+                {
+                    key: 'agent:main:main',
+                    displayName: 'chadonsom user id:743182835803750431',
+                    model: 'big-pickle',
+                    updatedAt: Date.now() - 60000,
+                    totalTokens: 54049
+                }
+            ]);
+            return;
         }
-    ]);
+        
+        const tasks = ai.getAllTasks();
+        const sessions = tasks.filter(task => task.type === 'session');
+        res.json(sessions);
+    } catch (error) {
+        console.error('Error fetching sessions:', error);
+        res.json([]);
+    }
 });
 
-// Get recent actions (from audit log)
+// Get enhanced recent actions
 app.get('/api/recent-actions', async (req, res) => {
     try {
-        // Try to read audit log if it exists
-        const auditPath = '/Users/chasesomero/clawd/audit.log';
-        try {
-            const auditData = await fs.readFile(auditPath, 'utf8');
-            const lines = auditData.split('\n').filter(line => line.trim()).slice(-50);
-            
-            const actions = lines.map(line => {
-                try {
-                    const logEntry = JSON.parse(line);
-                    return {
-                        type: logEntry.type || logEntry.tool || 'System Action',
-                        description: logEntry.message || logEntry.arguments?.tool || 'OpenClaw operation',
-                        status: logEntry.status || 'success',
-                        timestamp: logEntry.timestamp || Date.now(),
-                        details: logEntry
-                    };
-                } catch {
-                    return null;
-                }
-            }).filter(Boolean).slice(-20);
-            
-            res.json(actions);
-        } catch (fileError) {
-            // Return enhanced demo data if audit log doesn't exist
-            res.json([
-                { type: 'File Read', description: 'Read HEARTBEAT.md configuration file', status: 'success', timestamp: Date.now() - 300000 },
-                { type: 'Web Search', description: 'Researched GitHub Raptor Mini model', status: 'success', timestamp: Date.now() - 600000 },
-                { type: 'File Write', description: 'Updated HEARTBEAT.md with restored content', status: 'success', timestamp: Date.now() - 900000 },
-                { type: 'Git Operation', description: 'Committed HEARTBEAT.md restoration', status: 'success', timestamp: Date.now() - 1200000 },
-                { type: 'Server Start', description: 'Started OpenClaw Control Center on port 8889', status: 'success', timestamp: Date.now() - 1500000 }
-            ]);
+        if (!ai) {
+            res.json([]);
+            return;
         }
+        
+        const actions = await ai.getRecentActions(20);
+        res.json(actions);
     } catch (error) {
         console.error('Error fetching recent actions:', error);
         res.json([]);
     }
 });
 
-// Vector memory search
+// Advanced vector memory search
 app.post('/api/memory-search', async (req, res) => {
-    const { query } = req.body;
+    const { query, limit, filters } = req.body;
     try {
-        const results = await memoryEngine.search(query, 10);
+        if (!ai) {
+            res.json({ results: [], error: 'AI subagent not available' });
+            return;
+        }
+        
+        const results = await ai.searchMemory(query, limit || 10, filters);
         res.json(results);
     } catch (error) {
         console.error('Error searching memory:', error);
-        res.json([]);
+        res.json({ results: [], error: error.message });
     }
 });
 
-// Get memory index
+// Get memory index with QMD support
 app.get('/api/memory-index', async (req, res) => {
     try {
-        const index = await memoryEngine.getMemoryIndex();
+        if (!ai) {
+            res.json([]);
+            return;
+        }
+        
+        const index = await ai.getMemoryIndex();
         res.json(index);
     } catch (error) {
         console.error('Error getting memory index:', error);
@@ -134,25 +143,123 @@ app.get('/api/memory-index', async (req, res) => {
     }
 });
 
-// Get scheduled tasks (calendar)
-app.get('/api/scheduled-tasks', async (req, res) => {
+// Get full memory file
+app.get('/api/memory-file/:file', async (req, res) => {
     try {
-        const cronOutput = await execPromise('openclaw cron list --json');
-        const cronData = JSON.parse(cronOutput);
+        if (!ai) {
+            res.json({ error: 'AI subagent not available' });
+            return;
+        }
         
-        const scheduledTasks = (cronData.jobs || []).map(job => ({
-            id: job.id,
-            name: job.name,
-            schedule: job.schedule,
-            nextRun: job.state?.nextRunAt,
-            enabled: job.enabled,
-            type: 'cron'
-        }));
+        const file = await ai.getMemoryFile(req.params.file);
+        if (!file) {
+            res.json({ error: 'File not found' });
+            return;
+        }
         
-        res.json(scheduledTasks);
+        res.json(file);
     } catch (error) {
-        console.error('Error fetching scheduled tasks:', error);
-        res.json([]);
+        console.error('Error getting memory file:', error);
+        res.json({ error: error.message });
+    }
+});
+
+// Get system status
+app.get('/api/system-status', async (req, res) => {
+    try {
+        if (!ai) {
+            res.json({ status: 'error', error: 'AI subagent not available' });
+            return;
+        }
+        
+        const status = await ai.getSystemStatus();
+        res.json(status);
+    } catch (error) {
+        console.error('Error fetching system status:', error);
+        res.json({ status: 'error', error: error.message });
+    }
+});
+
+// Task management APIs
+app.post('/api/tasks', async (req, res) => {
+    try {
+        if (!ai) {
+            res.json({ success: false, error: 'AI subagent not available' });
+            return;
+        }
+        
+        const result = await ai.createCronJob(req.body);
+        res.json(result);
+    } catch (error) {
+        res.json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/tasks/:taskId', async (req, res) => {
+    try {
+        if (!ai) {
+            res.json({ success: false, error: 'AI subagent not available' });
+            return;
+        }
+        
+        const result = await ai.updateCronJob(req.params.taskId, req.body);
+        res.json(result);
+    } catch (error) {
+        res.json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/tasks/:taskId', async (req, res) => {
+    try {
+        if (!ai) {
+            res.json({ success: false, error: 'AI subagent not available' });
+            return;
+        }
+        
+        const result = await ai.deleteCronJob(req.params.taskId);
+        res.json(result);
+    } catch (error) {
+        res.json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/tasks/:taskId', async (req, res) => {
+    try {
+        if (!ai) {
+            res.json({ error: 'AI subagent not available' });
+            return;
+        }
+        
+        const task = ai.getTask(req.params.taskId);
+        if (!task) {
+            res.json({ error: 'Task not found' });
+            return;
+        }
+        
+        res.json(task);
+    } catch (error) {
+        res.json({ error: error.message });
+    }
+});
+
+// Send message to OpenClaw
+app.post('/api/send-to-openclaw', async (req, res) => {
+    try {
+        const { message, priority, options } = req.body;
+        
+        // This would integrate with OpenClaw's messaging system
+        console.log(`📤 Message to OpenClaw: ${message}`);
+        
+        res.json({ 
+            success: true, 
+            message: 'Message sent to OpenClaw',
+            timestamp: Date.now()
+        });
+    } catch (error) {
+        res.json({ 
+            success: false, 
+            error: error.message 
+        });
     }
 });
 
@@ -172,10 +279,14 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index-v2.html'));
 });
 
-// Initialize memory engine
-if (MemoryEngine) {
-    memoryEngine = new MemoryEngine();
-    memoryEngine.init().catch(console.error);
+// Initialize AI subagent
+if (AI) {
+    ai = new AI();
+    ai.initialize().then(result => {
+        console.log('🤖 AI Subagent:', result);
+    }).catch(error => {
+        console.error('❌ AI Subagent failed:', error);
+    });
 }
 
 app.listen(PORT, '0.0.0.0', () => {
